@@ -1,4 +1,4 @@
-FROM python:3.14-slim@sha256:a2b82f3c48559aa0a8446d9af49826b6e2b2016f4cd2afabfe6013ec53729170
+FROM python:3.15-slim@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928
 
 # Apply Debian security patches on top of the pinned base. Keeps the digest
 # pin for reproducibility while picking up CVE fixes between base rebuilds.
@@ -32,7 +32,7 @@ ENV PYTHONUNBUFFERED=1 \
 # Install from the hash-pinned lockfile. --require-hashes refuses any package
 # whose hash isn't in the file. Reproducible byte-for-byte.
 # Regenerate with: uv pip compile requirements.txt -o requirements.lock \
-#   --generate-hashes --python-version 3.13 --python-platform linux
+#   --generate-hashes --python-version 3.15 --python-platform linux
 # The platform flag matters: this lock is installed with --require-hashes in a
 # Linux image, and resolving on macOS produces different transitive versions
 # and wheel hashes.

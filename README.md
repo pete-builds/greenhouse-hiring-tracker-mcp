@@ -133,7 +133,7 @@ These are public endpoints that employers publish so their jobs get seen. Keep i
 ## Development
 
 ```bash
-uv venv -p 3.13 && uv pip install -r requirements.lock -r requirements-dev.txt
+uv venv -p 3.15 && uv pip install -r requirements.lock -r requirements-dev.txt
 .venv/bin/pytest -q          # 138 tests; connector tests run on trimmed live payloads
 .venv/bin/ruff check .
 ```

@@ -9,6 +9,13 @@ on:
 permissions:
   contents: read
 
+env:
+  # The ONE place the tested Python minor is stated. The test and lint jobs run
+  # setup-python on it, and the image job asserts the Docker image ships exactly
+  # it. Change it together with the Dockerfile FROM tag and the --python-version
+  # in the requirements.lock header (and the hint in the drift job below).
+  PYTHON_VERSION: "3.15"
+
 jobs:
   lockfile-drift:
     name: Lockfile drift check
@@ -19,7 +26,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: "3.13"
+          python-version: ${{ env.PYTHON_VERSION }}
 
       - name: Verify every pinned dep in source matches the lockfile
         run: |
@@ -46,7 +53,7 @@ jobs:
                       print(f"::error file={src}::{m.group(1)}=={ver} pinned in {src} but missing from {lock}")
                       fail = True
                   elif hit.group(1) != ver:
-                      print(f"::error file={src}::{m.group(1)}: {src} pins =={ver} but {lock} has =={hit.group(1)}. Regenerate with: uv pip compile {src} -o {lock} --generate-hashes --python-version 3.13 --python-platform linux")
+                      print(f"::error file={src}::{m.group(1)}: {src} pins =={ver} but {lock} has =={hit.group(1)}. Regenerate with: uv pip compile {src} -o {lock} --generate-hashes --python-version 3.15 --python-platform linux")
                       fail = True
           sys.exit(1 if fail else 0)
           PYEOF
@@ -58,7 +65,7 @@ jobs:
 
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.13"
+          python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
 
       - name: Install
@@ -86,7 +93,7 @@ jobs:
 
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.13"
+          python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
 
       - name: Install runtime deps (hash-pinned) + test toolchain
@@ -96,6 +103,53 @@ jobs:
 
       - name: Run tests
         run: pytest -q
+
+  image:
+    name: Docker build + interpreter guard
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+
+      - name: Build image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          push: false
+          load: true
+          tags: hiring-hub-mcp:guard
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          provenance: false
+
+      # Guard rail for the base-image bump trap. The lint and test jobs run on
+      # actions/setup-python, so nothing else here ever executes the image's own
+      # interpreter. A Dependabot bump of the Dockerfile FROM tag would otherwise
+      # ship a runtime no check exercised, with CI green. --entrypoint is needed
+      # because the image CMD is the server itself.
+      - name: Assert the image ships the Python minor version CI tests on
+        env:
+          WANT_PYTHON: ${{ env.PYTHON_VERSION }}
+        run: |
+          docker run --rm --entrypoint python -e WANT_PYTHON hiring-hub-mcp:guard -c '
+          import os, sys
+          want = tuple(int(p) for p in os.environ["WANT_PYTHON"].split("."))
+          got = sys.version_info[:2]
+          assert got == want, (
+              f"image ships Python {sys.version.split()[0]}, but CI tests on "
+              f"{want[0]}.{want[1]}. Fix the Dockerfile FROM tag, or retarget "
+              f"PYTHON_VERSION, the lock header and this guard together."
+          )
+          print(f"image Python {sys.version.split()[0]} matches target {want[0]}.{want[1]}")
+          '
+
+      - name: Import smoke inside the image
+        run: |
+          docker run --rm --entrypoint python \
+            -e HUB_DB_PATH=/tmp/hub.db -e HUB_SYNC_INTERVAL_HOURS=0 \
+            hiring-hub-mcp:guard -c 'import server, clients.tracker, hub.connectors; print("import ok")'
 
   scan:
     runs-on: ubuntu-latest

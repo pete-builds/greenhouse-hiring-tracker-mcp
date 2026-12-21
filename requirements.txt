@@ -1,5 +1,5 @@
-fastmcp==4.2.8
-uvicorn==0.56.0
+fastmcp==4.2.10
+uvicorn==0.58.0
 python-dotenv==1.2.4
 httpx>=0.28.1,<1
 beautifulsoup4>=4.15.0,<5
